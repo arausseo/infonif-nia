@@ -91,6 +91,7 @@ despacho. Una definición, tres consumidores: modelo, validador, ejecutor.
 | `consultar_saldo`       | lectura       | Créditos, packs, plan, cuota mensual usada                       |
 | `recomendar_producto`   | lectura       | Recuperación sobre casos comerciales → SKU                       |
 | `cotizar`               | lectura       | Precio unitario, pack óptimo, ahorro                             |
+| `consultar_documentos`  | lectura       | Texto de memoria, auditoría y gestión. **Verifica derechos** (§8) |
 | `crear_intento_compra`  | **escritura** | Única con efecto. Requiere confirmación en UI                    |
 
 ### Sobre las descripciones
@@ -288,3 +289,50 @@ configurables:
 ```
 
 **Node desde NodeSource**, no desde los repos de Debian (van muy atrasados).
+
+---
+
+## 8. Base de conocimiento: carga de documentos
+
+Los PDF se procesan fuera del API (`packages/documentos`) y se suben ya
+troceados y vectorizados. El API no recibe PDF.
+
+| Ruta | Qué hace |
+|---|---|
+| `POST /internal/documentos` | Guarda un paquete. Sustituye al anterior con el mismo NIF e id |
+| `GET /internal/documentos` | Lista lo cargado: NIF, ejercicio, id, pasajes |
+| `DELETE /internal/documentos/:nif/:id` | Quita un documento |
+
+Las tres exigen `x-shared-secret` y, como `/internal/mint`, no deben ser
+alcanzables desde internet.
+
+**El paquete** (`datos/documentos/paquete.ts`, validado con `.strict()`):
+
+```json
+{
+  "formato": 1,
+  "modelo": "Xenova/multilingual-e5-small",
+  "dimensiones": 384,
+  "documento": {
+    "id": "MRM011022099", "nif": "A46103834", "razonSocial": "MERCADONA, S.A.",
+    "ejercicio": 2022, "origen": "MRM011022099.pdf", "paginas": 67,
+    "procesadoEn": "…",
+    "calidad": { "paginasConCapa": 67, "paginasOcr": 0, "paginasGiradas": 0,
+                 "paginasSaltadas": 15, "calidadMedia": 0.999, "paginasDudosas": [] },
+    "indice": [{ "seccion": "memoria", "numero": 8, "titulo": "Arrendamientos operativos",
+                 "paginaDesde": 52, "paginaHasta": 53 }]
+  },
+  "pasajes": [{ "seccion": "memoria", "numero": 8, "titulo": "Arrendamientos operativos",
+                "paginaDesde": 52, "paginaHasta": 53, "texto": "…", "vector": "<Float32 en base64>" }]
+}
+```
+
+`modelo` y `dimensiones` tienen que ser **exactamente** los del API: los
+vectores de otro modelo no fallan al buscar, devuelven pasajes que no tienen
+nada que ver. El API lo rechaza con 400.
+
+**El orden de `consultar_documentos`** es el de la regla 2: primero el derecho
+(`datos/documentos/derechos.ts`, hoy un stub que solo exige sesión), después el
+filtro por NIF —la búsqueda solo recibe los pasajes de esa empresa— y el
+ejercicio, y al final la búsqueda híbrida (BM25 + coseno, fusionadas por rango
+recíproco). Al modelo le llegan como mucho cinco pasajes, cada uno con su cita.

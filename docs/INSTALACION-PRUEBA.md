@@ -694,3 +694,136 @@ Conviene decirlo antes de la demo, no durante:
   de sesión del ASP; requiere un endpoint nuevo del lado de Infonif.
 - **No hay trazas.** Langfuse está sin configurar. Para depurar, `journalctl`.
 - **Solo `/bases-de-datos`.** Ninguna otra sección del portal se ha tocado.
+- **La base de conocimiento no comprueba compras** (10.6): cualquiera con
+  sesión lee lo que esté cargado. Y solo hay las empresas que se hayan subido.
+
+---
+
+## 10. Base de conocimiento: el texto de las cuentas depositadas
+
+Permite preguntarle al agente **qué dicen** la memoria, el informe de auditoría y
+el informe de gestión de una empresa, con cita de nota y página. La herramienta
+es `consultar_documentos`, y el diseño completo está en `BASE-CONOCIMIENTO.md`.
+
+En la prueba de concepto se reparte así, porque la .33 no tiene memoria para el
+OCR (1,9 GB, con el swap ya en uso):
+
+| Qué | Dónde | Por qué |
+|---|---|---|
+| Leer el PDF, OCR, trocear, vectorizar | **tu máquina** (`@nia/documentos`) | Es lo que pesa: Tesseract y el modelo de embeddings |
+| Guardar los pasajes y buscar | **la .33**, en el Valkey que ya usa el API | Unos cientos de pasajes por empresa: pocos MB |
+
+No hay servicio nuevo en la .33, ni PostgreSQL, ni Tesseract. El API recibe
+paquetes ya procesados.
+
+### 10.1 En tu máquina, una vez
+
+Tesseract con el español:
+
+```bash
+scoop install tesseract
+```
+
+Y los modelos de idioma en `tessdata`: `spa.traineddata` (y, mejor, el rápido en
+`tessdata/fast/spa.traineddata`, que es con el que se midió). Se comprueba con:
+
+```bash
+tesseract --list-langs
+```
+
+Tiene que salir `spa` o `fast/spa`. Después, en el repositorio:
+
+```bash
+pnpm install
+```
+
+### 10.2 Procesar
+
+```bash
+pnpm --filter @nia/documentos procesar -- C:/apu/gedesco/Cuentas/A46103834/MRM011022099.pdf
+```
+
+El NIF sale del nombre de la carpeta, o del texto si no; el ejercicio, del
+documento. Si alguno no se puede deducir, se pasan con `--nif` y `--ejercicio`.
+Deja un paquete por PDF en `packages/documentos/salida/`, que no se versiona
+porque lleva el texto de las cuentas.
+
+**Mira el resumen antes de subir nada.** Enseña las zonas que ha encontrado
+(auditoría, memoria, gestión) y la lista de notas con sus páginas. Si faltan
+notas o una zona se come a otra, se ve ahí. La lectura de páginas se guarda en
+`salida/.paginas/`, así que volver a procesar no repite el OCR.
+
+Tiempos medidos: un depósito con capa de texto, ~1 minuto; uno escaneado de 120
+páginas, ~3 minutos con OCR en paralelo.
+
+### 10.3 Actualizar el API en la .33
+
+Es el procedimiento de 1.3, sin nada más: **no hay variables nuevas** ni
+dependencias del sistema. `pnpm install` baja además `mupdf` para el paquete de
+ingesta; ocupa poco y en el servidor no se ejecuta.
+
+Antes de cargar nada, comprueba que Valkey **no expulsa claves** cuando se llena:
+
+```bash
+valkey-cli CONFIG GET maxmemory-policy
+```
+
+Tiene que ser `noeviction` o una `volatile-*`. Los pasajes no caducan; con
+`allkeys-lru` o `allkeys-random`, Valkey podría borrarlos para hacer sitio. Si
+sale una de esas, díselo a quien administre la máquina antes de seguir.
+
+### 10.4 Subir los paquetes
+
+Desde tu máquina, con la VPN, directamente al puerto 3000 de la .33. El secreto
+es el `AGENT_SHARED_SECRET` del `.env` de la .33, **entre comillas simples**
+porque lleva `$`:
+
+```bash
+NIA_API_URL=http://192.168.210.33:3000 NIA_SECRETO='el-secreto' pnpm --filter @nia/documentos subir -- salida/MRM011022099.json
+```
+
+Se pasan en la línea de órdenes y no en un `.env` a propósito: el secreto de la
+.33 no tiene por qué vivir en tu máquina.
+
+Para ver qué hay cargado, y para quitar un documento:
+
+```bash
+NIA_API_URL=http://192.168.210.33:3000 NIA_SECRETO='el-secreto' pnpm --filter @nia/documentos subir -- --listar
+```
+
+```bash
+NIA_API_URL=http://192.168.210.33:3000 NIA_SECRETO='el-secreto' pnpm --filter @nia/documentos subir -- --borrar A46103834/MRM011022099
+```
+
+**Por nginx no se puede subir, y es a propósito.** `/nia/internal/` está cerrado
+desde fuera (5.2), y así tiene que seguir: quien pueda subir paquetes puede
+poner en boca del agente lo que quiera sobre cualquier empresa. Si algún día hay
+que subir por ahí, se abre solo para la IP de quien sube y con
+`client_max_body_size 32m;` en ese `location`, porque por defecto nginx corta a
+1 MB y un depósito grande son 2 MB.
+
+### 10.5 Preguntas para la demo
+
+Con las cuentas de Mercadona cargadas:
+
+- «¿Qué opinión dio el auditor sobre las cuentas de 2022 de Mercadona? ¿Puso
+  alguna salvedad?»
+- «¿Qué dice la memoria de Mercadona sobre sus arrendamientos?»
+- «¿Qué riesgos menciona el informe de gestión?»
+- Y una empresa **sin** documentos, para enseñar que no se inventa nada.
+
+`pnpm demo F` las pasa contra el API local.
+
+### 10.6 Lo que esta parte NO hace todavía
+
+- **No comprueba compras.** En producción, un pasaje solo puede llegar al
+  modelo si el usuario ha comprado esas cuentas. Hoy no sabemos de dónde sacar
+  ese dato, así que `datos/documentos/derechos.ts` es un stub que deja leer a
+  cualquiera con sesión. Es aceptable en la prueba porque el widget solo lo ven
+  los usuarios de `UsuariosIA` y las cuentas depositadas son públicas en el
+  Registro. **No vale para producción.**
+- **No recibe PDF.** El API solo acepta paquetes ya procesados. Subir un PDF y
+  que lo procese la .33 pide ampliarla a 4 GB (BASE-CONOCIMIENTO §4b).
+- **No usa PostgreSQL.** Los pasajes van en Valkey y se buscan en memoria. Para
+  unas pocas empresas sobra; para el fondo documental entero no. El cambio está
+  aislado en `datos/documentos/almacen.ts`.
