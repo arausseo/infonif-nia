@@ -20,7 +20,7 @@ export {
   type Corpus,
 } from "./corpus.js";
 export { buscarLexico, normalizar, type CoincidenciaLexica } from "./lexico.js";
-export { DIMENSIONES, MODELO } from "./modelo.js";
+export { DIMENSIONES, MODELO, prefijoConsulta, prefijoPasaje } from "./modelo.js";
 export {
   recomendarProducto,
   resolverActividad,

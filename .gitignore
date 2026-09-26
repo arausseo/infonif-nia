@@ -21,3 +21,6 @@ ds-bundle/
 .design-sync/.cache/
 .design-sync/learnings/
 .design-sync/node_modules
+
+# Paquetes de la base de conocimiento: texto de cuentas depositadas. No se versionan.
+packages/documentos/salida/

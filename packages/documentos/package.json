@@ -1,0 +1,25 @@
+{
+  "name": "@nia/documentos",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Ingesta de cuentas depositadas para la base de conocimiento. Corre fuera del servidor del API.",
+  "type": "module",
+  "scripts": {
+    "procesar": "tsx src/cli/procesar.ts",
+    "subir": "tsx src/cli/subir.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.2.0",
+    "@nia/semantica": "workspace:*",
+    "dotenv": "^16.4.5",
+    "mupdf": "^1.28.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.9.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.9"
+  }
+}
