@@ -51,8 +51,10 @@ function enVersales(texto: string): boolean {
   return letras.filter((l) => l === l.toUpperCase() && l !== l.toLowerCase()).length / letras.length > 0.7;
 }
 
+// Al principio de la línea: como cabecera de columnas de una tabla («Balance de
+// Situación | Cuenta de Pérdidas y Ganancias») no abre nada.
 const ESTADOS =
-  /\b(BALANCES?(\s+DE\s+SITUACI[OÓ]N)?(\s+(AL|A)\s+31\b|\s*$)|CUENTAS?\s+DE\s+P[EÉ]RDIDAS\s+Y\s+GANANCIAS|ESTADOS?\s+(TOTAL\s+)?DE\s+CAMBIOS\s+EN\s+EL\s+PATRIMONIO|ESTADOS?\s+DE\s+FLUJOS\s+DE\s+EFECTIVO|ESTADOS?\s+DE\s+INGRESOS\s+Y\s+GASTOS\s+RECONOCIDOS)/i;
+  /^(BALANCES?(\s+DE\s+SITUACI[OÓ]N)?(\s+(AL|A)\s+31\b|\s*$)|CUENTAS?\s+DE\s+P[EÉ]RDIDAS\s+Y\s+GANANCIAS|ESTADOS?\s+(TOTAL\s+)?DE\s+CAMBIOS\s+EN\s+EL\s+PATRIMONIO|ESTADOS?\s+DE\s+FLUJOS\s+DE\s+EFECTIVO|ESTADOS?\s+DE\s+INGRESOS\s+Y\s+GASTOS\s+RECONOCIDOS)/i;
 
 /**
  * Si la página abre una parte. Solo cuentan las primeras líneas y con forma de
@@ -225,9 +227,14 @@ function rangoDeMemoria(
   const desde = notas[0]!.pagina;
   const ultima = notas.at(-1)!.pagina;
   let hasta = contenido.at(-1)!.numero;
+  // Solo la cierra la auditoría o el informe de gestión. Un «estados» no: dentro
+  // de la memoria hay tablas con títulos de estado (Repsol mete los balances de
+  // su actividad eléctrica en una nota), y si se escapa alguna nota del final,
+  // cortar ahí se llevaría por delante las que faltan. Meter unas páginas de
+  // tablas en la última nota cuesta poco; perder notas cuesta mucho.
   for (const p of contenido) {
     const marca = marcas.get(p.numero);
-    if (p.numero > ultima && marca && marca !== "memoria") {
+    if (p.numero > ultima && (marca === "auditoria" || marca === "gestion")) {
       hasta = p.numero - 1;
       break;
     }

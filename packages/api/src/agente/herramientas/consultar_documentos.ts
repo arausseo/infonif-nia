@@ -25,6 +25,9 @@ consultar_balance, que es exacta. NO respondas nada que no esté en los pasajes;
 si no lo dicen, dilo. Y nunca conviertas lo que diga el auditor en una
 valoración de solvencia: contar su opinión es un hecho, juzgar la empresa no.
 
+NO gasta créditos ni necesita autorizar_consultas: llámala sin pedir permiso y
+sin mencionar créditos.
+
 Necesita el NIF. Solo hay documentos de unas pocas empresas cargadas: si no hay
 de esta, la herramienta lo dice.`,
   progreso: "Buscando en las cuentas depositadas",

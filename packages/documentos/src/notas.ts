@@ -42,21 +42,27 @@ const LETRA = /^[A-Za-zÁÉÍÓÚÑáéíóúñ]/;
  * Admite hasta dos signos de ruido delante del número: la capa de OCR de un
  * escaneo trae cosas como «*12.Deudores». Y el separador puede ser coma o
  * punto y coma, que es como el OCR lee a veces el punto («3, Regulación
- * sectorial»).
+ * sectorial»). La raya de «11. — INVERSIONES…» (Repsol) es decoración: se
+ * admite y no cuenta para el marcador.
  */
 const NUMERADA =
-  /^\s*[^\p{L}\p{N}_\s]{0,2}\s*(?<n>\d{1,2})(?<sep>\s*[.,;\-)]*\s*)(?<tit>[A-Za-zÁÉÍÓÚÑáéíóúñ].{2,90}?)\s*[.:]?\s*$/u;
+  /^\s*[^\p{L}\p{N}_\s]{0,2}\s*(?<n>\d{1,2})(?<sep>[\s.,;\-–—)]*)(?<tit>[A-Za-zÁÉÍÓÚÑáéíóúñ].{2,90}?)\s*[.:]?\s*$/u;
 
 const SOLO_NUMERO = /^\s*(\d{1,2})\s*[.\-)]*\s*$/;
 
-/** «45» leído donde ponía «15»: dos cifras, una sola distinta, y por encima de lo esperado. */
+/**
+ * «45» leído donde ponía «15»: dos cifras, la de las decenas distinta y la de
+ * las unidades igual, y por encima de lo esperado.
+ *
+ * Solo las decenas. Un «13» donde se esperaba «11» no es un dígito mal leído:
+ * es que faltan dos notas. Tratarlo como error lo renumeraba a 11, y toda la
+ * memoria de Repsol 2022 salía desplazada desde ahí.
+ */
 function unDigitoMalLeido(n: number, esperado: number): boolean {
   const a = String(n);
   const b = String(esperado);
   if (n <= esperado || a.length !== 2 || b.length !== 2) return false;
-  let distintas = 0;
-  for (let i = 0; i < 2; i++) if (a[i] !== b[i]) distintas++;
-  return distintas === 1;
+  return a[0] !== b[0] && a[1] === b[1];
 }
 
 interface Candidata {
@@ -133,7 +139,7 @@ export function detectarNotas(lineas: readonly Linea[]): Encabezado[] {
     if (!m?.groups) continue;
     const titulo = m.groups.tit!.trim();
     let n = Number(m.groups.n);
-    const sep = m.groups.sep!.replace(/\s+/g, "").replace(/[,;]/g, ".");
+    const sep = m.groups.sep!.replace(/[\s–—]+/g, "").replace(/[,;]/g, ".");
 
     const coincidencia = notaCanonica(titulo, vistas);
     const { parecido } = coincidencia;
@@ -150,16 +156,36 @@ export function detectarNotas(lineas: readonly Linea[]): Encabezado[] {
       continue;
     }
 
+    // Una nota propia aceptada por encajar en la secuencia cede su sitio si
+    // luego aparece la canónica con el mismo número. En Endesa 2023 un apartado
+    // de la regulación sectorial, «4. Una Administración para el siglo XXI»,
+    // ocupaba el hueco de «4. Aplicación de resultados».
+    const anterior = notas.at(-1);
+    if (
+      n === ultimo &&
+      anterior?.canonica === undefined &&
+      canonica !== undefined &&
+      parecido >= 0.9 &&
+      llave(titulo).startsWith(llave(canonica).slice(0, 12))
+    ) {
+      notas[notas.length - 1] = { desde: c.desde, hasta: c.hasta, pagina: c.pagina, numero: n, titulo, canonica };
+      vistas.add(canonica);
+      continue;
+    }
+
     if (n !== ultimo + 1) {
       const canonicaFirme = canonica !== undefined && parecido >= 0.9;
-      // Un salto de exactamente uno con título que EMPIEZA por uno canónico es
-      // una nota que no se ha leído: se respeta la numeración del documento y
+      // Un salto de una o dos notas con título que EMPIEZA como uno canónico son
+      // notas que no se han leído: se respeta la numeración del documento y
       // queda el hueco. «Clasificación de los activos financieros» contiene el
-      // canónico, pero es un apartado de la nota 5, no la nota 7.
+      // canónico, pero es un apartado de la nota 5, no la nota 7; «Operaciones y
+      // saldos con partes vinculadas» (Repsol) sí es la nota de vinculadas.
       if (
-        n === ultimo + 2 &&
-        canonicaFirme &&
-        llave(titulo).startsWith(llave(canonica!).slice(0, 12))
+        n > ultimo + 1 &&
+        n <= ultimo + 3 &&
+        canonica !== undefined &&
+        parecido >= 0.85 &&
+        llave(titulo).slice(0, 8) === llave(canonica).slice(0, 8)
       ) {
         // se acepta con su número
       } else if (unDigitoMalLeido(n, ultimo + 1) && canonicaFirme) {
@@ -215,7 +241,7 @@ export function detectarApartadosNumerados(lineas: readonly Linea[]): Encabezado
     if (!m?.groups) continue;
     const titulo = m.groups.tit!.trim();
     const n = Number(m.groups.n);
-    const sep = m.groups.sep!.replace(/\s+/g, "").replace(/[,;]/g, ".");
+    const sep = m.groups.sep!.replace(/[\s–—]+/g, "").replace(/[,;]/g, ".");
     if (titulo.split(/\s+/).length < 2) continue;
 
     if (marcador === undefined) {

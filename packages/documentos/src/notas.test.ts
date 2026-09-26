@@ -191,6 +191,51 @@ describe("detectarNotas", () => {
     ]);
   });
 
+  it("una nota propia cede el número a la canónica que aparece después", () => {
+    const notas = detectarNotas(
+      intercalar(
+        lineas([
+          "1. Actividad de la empresa",
+          "2. Bases de presentación de las cuentas anuales",
+          "3. Regulación sectorial",
+          "4. Una Administración para el siglo XXI",
+          "4. Aplicación de resultados",
+          "5. Normas de registro y valoración",
+        ]),
+      ),
+    );
+    expect(notas.map((n) => [n.numero, n.canonica])).toEqual([
+      [1, "Actividad de la empresa"],
+      [2, "Bases de presentación de las cuentas anuales"],
+      [3, "Regulación sectorial"],
+      [4, "Aplicación de resultados"],
+      [5, "Normas de registro y valoración"],
+    ]);
+  });
+
+  it("admite la raya entre número y título", () => {
+    expect(
+      numeros(lineas(["1. Actividad de la empresa", "2. — Bases de presentación de las cuentas anuales"])),
+    ).toEqual([1, 2]);
+  });
+
+  it("un salto de dos deja hueco: no se renumera como si fuera un dígito mal leído", () => {
+    const previas = [
+      "Actividad de la empresa",
+      "Bases de presentación de las cuentas anuales",
+      "Aplicación de resultados",
+      "Normas de registro y valoración",
+      "Inmovilizado intangible",
+      "Inmovilizado material",
+      "Inversiones inmobiliarias",
+      "Existencias",
+      "Moneda extranjera",
+      "Arrendamientos y otras operaciones de naturaleza similar",
+    ].map((t, i) => `${i + 1}. ${t}`);
+    const notas = detectarNotas(intercalar(lineas([...previas, "13. Instrumentos financieros derivados"])));
+    expect(notas.at(-1)).toMatchObject({ numero: 13, canonica: "Instrumentos financieros derivados" });
+  });
+
   it("salta las líneas de índice", () => {
     expect(
       numeros(
