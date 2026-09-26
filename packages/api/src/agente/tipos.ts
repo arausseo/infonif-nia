@@ -22,7 +22,7 @@ export interface Tarjeta {
    *
    * Sin esto, pedir un segmento y luego cotizarlo dejaba dos tarjetas con dos
    * precios distintos del mismo listado, una encima de otra. Pasó en una prueba
-   * real. Es la misma idea que el uid=197609(alsen) gid=197609 groups=197609 de los pasos: estado, no bitácora.
+   * real. Es la misma idea que el `id` de los pasos: estado, no bitácora.
    */
   clave?: string;
   datos: Record<string, unknown>;

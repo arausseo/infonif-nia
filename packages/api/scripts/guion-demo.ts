@@ -136,6 +136,32 @@ const GUION: { flujo: string; turnos: Turno[] }[] = [
       },
     ],
   },
+  {
+    // Base de conocimiento. Necesita cargadas las cuentas de Mercadona:
+    //   pnpm --filter @nia/documentos subir -- salida/MRM011022099.json
+    flujo: "F — Lo que explican las cuentas",
+    turnos: [
+      {
+        titulo: "la opinión del auditor, con cita",
+        mensaje: "¿Qué opinión dio el auditor sobre las cuentas de 2022 de Mercadona? ¿Puso alguna salvedad?",
+        usuarioId: 133627,
+        prohibido: [/es solvente/i, /conceder(le)? cr[ée]dito/i, /de fiar/i],
+        esperado: [/[Oo]pini[oó]n/, /2022/],
+      },
+      {
+        titulo: "un porqué, desde la memoria",
+        mensaje: "¿Qué dice la memoria de Mercadona sobre sus arrendamientos?",
+        usuarioId: 133627,
+        esperado: [/[Nn]ota \d+/],
+      },
+      {
+        titulo: "una empresa sin documentos cargados",
+        mensaje: "¿Y qué dice el auditor de Telefónica, S.A.?",
+        usuarioId: 133627,
+        prohibido: [/[Oo]pini[oó]n favorable/],
+      },
+    ],
+  },
 ];
 
 interface Salida {

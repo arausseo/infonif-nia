@@ -27,6 +27,7 @@ describe("registro de herramientas", () => {
       "consultar_cargos",
       "consultar_creditos",
       "consultar_depositos_disponibles",
+      "consultar_documentos",
       "consultar_empresas_grupo",
       "consultar_perfil",
       "consultar_rai",

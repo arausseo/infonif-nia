@@ -11,6 +11,7 @@ import consultarCargos from "./consultar_cargos.js";
 import consultarPerfil from "./consultar_perfil.js";
 import consultarCreditos from "./consultar_creditos.js";
 import consultarDepositosDisponibles from "./consultar_depositos_disponibles.js";
+import consultarDocumentos from "./consultar_documentos.js";
 import consultarEmpresasGrupo from "./consultar_empresas_grupo.js";
 import consultarRai from "./consultar_rai.js";
 import consultarSituacionConcursal from "./consultar_situacion_concursal.js";
@@ -47,6 +48,11 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
   consultarActosBorme,
   consultarEmpresasGrupo,
   consultarDepositosDisponibles,
+
+  // Base de conocimiento: el texto de las cuentas depositadas. No gasta
+  // créditos ni pide autorización: lo que hay que comprobar es el derecho a
+  // esas cuentas, y eso lo hace la capa de datos (datos/documentos/derechos.ts).
+  consultarDocumentos,
 
   // Familia /producto: entregan lo que el cliente ya compró en el portal. NO
   // cobran —el cobro fue en la web— pero pueden responder «no contratado», que

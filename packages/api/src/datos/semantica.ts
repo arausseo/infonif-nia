@@ -6,6 +6,7 @@ import {
   vectorizadorLocal,
   type ProductoRecomendado,
   type Resolucion,
+  type Vectorizador,
 } from "@nia/semantica";
 import { registro } from "../comun/registro.js";
 import { obtenerRedis } from "./redis/cliente.js";
@@ -26,6 +27,8 @@ const PREFIJO = "nia:semantica:v1";
 const TTL_SEGUNDOS = 30 * 24 * 3600;
 
 let cargando: Promise<void> | undefined;
+/** El mismo que usa el CNAE. Se guarda también aquí para la base de conocimiento. */
+let vectorizador: Vectorizador | undefined;
 
 /**
  * Carga el modelo local. Tarda unos segundos la primera vez y descarga ~120 MB
@@ -39,7 +42,8 @@ export async function prepararSemantica(): Promise<void> {
   if (!cargando) {
     cargando = (async () => {
       const arranque = performance.now();
-      usarVectorizador(await vectorizadorLocal());
+      vectorizador = await vectorizadorLocal();
+      usarVectorizador(vectorizador);
       registro.info(
         { ms: Math.round(performance.now() - arranque) },
         "modelo semántico cargado",
@@ -96,4 +100,21 @@ export async function recomendarProducto(
     await prepararSemantica().catch(() => undefined);
     return recomendarProductoSinCache(situacion, limite);
   });
+}
+
+/**
+ * Una pregunta como vector, para la base de conocimiento.
+ *
+ * Mismo modelo y mismo prefijo `query:` que el CNAE, y el mismo modelo con que
+ * `@nia/documentos` vectorizó los pasajes (con `passage:`). Devuelve `undefined`
+ * si el modelo no se pudo cargar: entonces la búsqueda se queda en léxica, que
+ * es peor pero no deja al usuario sin respuesta.
+ */
+export async function vectorizarConsulta(texto: string): Promise<Float32Array | undefined> {
+  try {
+    await prepararSemantica();
+  } catch {
+    return undefined;
+  }
+  return vectorizador?.(texto);
 }

@@ -12,6 +12,7 @@ import { avisarSiGenericaEnProduccion, estadoClaves } from "./datos/icif/claves.
 import { prepararSemantica } from "./datos/semantica.js";
 import { cerrarRedis, estadoRedis } from "./datos/redis/cliente.js";
 import { registrarConversar } from "./rutas/conversar.js";
+import { registrarDocumentos } from "./rutas/documentos.js";
 import { registrarMint } from "./rutas/mint.js";
 import { registrarWidget } from "./rutas/widget.js";
 
@@ -43,6 +44,7 @@ export function construirServidor() {
 
   registrarConversar(app);
   registrarMint(app);
+  registrarDocumentos(app);
   registrarWidget(app);
 
   app.setErrorHandler((error, peticion, respuesta) => {
