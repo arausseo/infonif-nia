@@ -73,6 +73,12 @@ describe("derecho a los documentos (stub de la PoC)", () => {
     });
   });
 
+  it("con el interruptor de pruebas encendido, también sin sesión", () => {
+    expect(accesoADocumentos(DERECHOS_ANONIMO, "A46103834", 2023, { sinSesion: true })).toEqual({
+      permitido: true,
+    });
+  });
+
   it("con sesión, sí", () => {
     expect(accesoADocumentos(interpretarPlan(7, undefined), "A46103834", 2023)).toEqual({ permitido: true });
   });

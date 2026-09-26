@@ -1,3 +1,5 @@
+import { config, esProduccion } from "../../comun/config.js";
+import { registro } from "../../comun/registro.js";
 import type { Derechos } from "../derechos.js";
 
 /**
@@ -27,7 +29,19 @@ export function accesoADocumentos(
   derechos: Derechos,
   _nif: string,
   _ejercicio: number | undefined,
+  opciones: { sinSesion: boolean } = { sinSesion: config.DOCUMENTOS_SIN_SESION },
 ): AccesoDocumentos {
+  // DOCUMENTOS_SIN_SESION: interruptor de pruebas, ver comun/config.ts.
+  if (opciones.sinSesion) return { permitido: true };
   if (derechos.usuarioId == null) return { permitido: false, motivo: "sinSesion" };
   return { permitido: true };
+}
+
+/** Al arrancar: que no se quede encendido sin que nadie se entere. */
+export function avisarSiDocumentosSinSesion(): void {
+  if (!config.DOCUMENTOS_SIN_SESION) return;
+  registro.warn(
+    `DOCUMENTOS_SIN_SESION activo${esProduccion ? " en PRODUCCIÓN" : ""}: la base de ` +
+      "conocimiento se lee sin sesión, y /v1/conversar es público. Es para pruebas; apágalo al terminar.",
+  );
 }

@@ -90,6 +90,18 @@ const EsquemaEntorno = z.object({
   LANGFUSE_SECRET_KEY: z.string().optional(),
 
   AGENT_SHARED_SECRET: z.string().optional(),
+  /**
+   * Deja leer la base de conocimiento sin sesión. SOLO PARA PRUEBAS.
+   *
+   * Existe porque en producción el IIS no puede acuñar tokens: sale a la IP
+   * pública de bbdd-api2 y no vuelve (hairpin NAT), y ahí no se puede tocar el
+   * fichero hosts. Sin token, todo usuario es anónimo y consultar_documentos
+   * no le deja leer.
+   *
+   * Encendido, cualquiera que llame a /v1/conversar —que es público— lee lo
+   * cargado, no solo los usuarios de UsuariosIA. Se apaga al terminar.
+   */
+  DOCUMENTOS_SIN_SESION: booleano.default("false"),
   TOKEN_TTL_SEGUNDOS: z.coerce.number().int().positive().default(900),
 });
 

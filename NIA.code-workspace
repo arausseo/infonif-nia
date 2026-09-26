@@ -5,6 +5,9 @@
 		},
 		{
 			"path": "../infonif.es"
+		},
+		{
+			"path": "../icif-apigw"
 		}
 	],
 	"settings": {}
