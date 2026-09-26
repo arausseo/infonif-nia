@@ -8,7 +8,7 @@ que no ha pagado.
 Es una propuesta de diseño, no un plan cerrado. Las secciones 1 a 7 se
 escribieron **sin haber visto los documentos**; la 8 recoge lo que cambió al
 analizar diecinueve depósitos reales, y manda sobre lo anterior donde se
-contradicen.
+contradicen. La 9 describe la prueba de concepto que está funcionando.
 
 ---
 
@@ -455,16 +455,22 @@ necesita **siempre**. Consecuencias:
 
 - **El OCR no es la «fase 4, si hace falta». Es la fase 1.** Sin él no hay ni
   auditoría ni la mayoría de las memorias.
-- **El detector de tipo trabaja por página, no por documento.** Endesa 2020 es
-  un híbrido: 46 páginas de la memoria con texto nativo y 68 con una capa de
-  OCR incrustada por quien lo escaneó, mezcladas. Esa capa incrustada es peor
-  que la nuestra (`ReíribucsóndelaAltaDirección`, `*12.Deudores`) y sin
-  información de fuente: hay que detectarla (página con imagen y sin una sola
-  negrita) y **rehacer el OCR** en vez de fiarse de ella.
+- **El detector de tipo trabaja por página, no por documento.** Casi todas las
+  páginas son una imagen; lo que cambia es si llevan encima una capa de texto
+  (la pone el Registro) y si esa capa sirve. Sobre los 19 depósitos: 706
+  páginas (34 %) con capa utilizable y 1.357 (66 %) por OCR propio.
+- **La capa de texto del Registro, cuando está, es buena** (99 % de palabras de
+  diccionario, y con negritas): se usa si pasa el control de calidad y solo se
+  rehace el OCR si no. *Corrección:* en una versión anterior de esta sección se
+  decía que la capa de Endesa 2020 era mala y había que rehacerla entera. No lo
+  era; lo que perdía los espacios era la extracción con PyMuPDF. Con la
+  extracción buena, 114 de sus 134 páginas usan la capa.
 - **Los formularios del Registro se saltan.** Sus cifras ya llegan por API
   (`consultar_balance`) y su OCR es el peor de todos (33–58 % de palabras
-  reconocidas). Se identifican por la pareja de códigos de cinco cifras en la
-  misma línea.
+  reconocidas). Se identifican por el hueco de las firmas, por los códigos de
+  cinco cifras o por su cabecera («MODELO DE DOCUMENTOS…», «HOJA COVID»). Los
+  **estados financieros** en formato de la empresa (balance, PyG…) también se
+  saltan, por lo mismo.
 
 ### 8.2 Tesseract llega, y no hace falta Textract por ahora
 
@@ -495,12 +501,22 @@ Con esto, **Textract queda descartado para el arranque**. Se revisa si aparece
 un lote de escaneados de otra calidad (fotocopias de fotocopias, fax), que en
 estas tres empresas no hay.
 
-Dos detalles de implementación que costaron tiempo y conviene no repetir:
-`pypdf` extrae el texto nativo sin espacios entre palabras en estos PDF
-(`Deudorescomercialesyotrascuentasacobrar`); **PyMuPDF** los conserva y además
-da tamaño y negrita de cada tramo, que es lo que usa el troceado. Y el giro de
-página hay que hacerlo con `page.set_rotation()`, no transformando la matriz de
-renderizado, que no gira nada.
+Detalles de implementación que costaron tiempo y conviene no repetir:
+
+- **Extracción.** `pypdf` pierde los espacios entre palabras en estos PDF
+  (`Deudorescomercialesyotrascuentasacobrar`). MuPDF los conserva y da la
+  fuente de cada línea. Se usa en su versión WebAssembly (`mupdf` en npm), sin
+  binarios nativos.
+- **Orden de lectura.** La capa de texto no sigue el orden de la página: en la
+  auditoría de Mercadona, «Opinión» salía el último de su página. Hay que
+  ordenar los bloques por posición.
+- **Escaneos troceados.** Algunos depósitos traen cada página cortada en unas
+  sesenta franjas de imagen. Para saber si una página es un escaneo hay que
+  sumar la superficie de todas las imágenes, no mirar la mayor.
+- **Títulos con letras espaciadas** («A c tiv id a d de la so cieda d»). Se
+  reconstruyen con el diccionario para que la cita se lea bien.
+- **Giro.** Se renderiza con la rotación en la matriz de MuPDF, y se prueban
+  las cuatro orientaciones solo en las páginas que salen mal a 0°.
 
 ### 8.3 El troceado por notas funciona: 148 de 149
 
@@ -522,11 +538,12 @@ Las reglas que hicieron falta, en orden de importancia:
    exige a las demás. Elimina las sublistas: los apartados de la nota 5 (las
    políticas contables) vienen numerados también, y sin esto se cuelan como
    notas.
-3. **Secuencia estricta**, con dos excepciones controladas: un salto de
-   exactamente una nota si el título *empieza* por uno canónico (una nota que
-   no se ha leído), y un dígito mal leído en números de dos cifras (`45` por
-   `15`) si el título es canónico. Cualquier tolerancia más amplia renumera
-   notas de verdad: se probó y rompe la secuencia entera.
+3. **Secuencia estricta**, con dos excepciones controladas: un salto de una o
+   dos notas si el título *empieza* como uno canónico (notas que no se han
+   leído: queda el hueco, no se renumera), y un dígito mal leído **en las
+   decenas** (`45` por `15`) si el título es canónico. Una versión anterior
+   aceptaba cualquier dígito, y en Repsol 2022 tomó un «13» real por un «11»
+   mal leído: toda la memoria salió desplazada desde ahí.
 4. **Señal tipográfica solo donde la hay.** En páginas con fuentes, un título
    lleva negrita, cuerpo mayor o versales; en páginas de OCR no existe esa
    señal y se confía en las reglas 1–3.
@@ -538,13 +555,27 @@ Las reglas que hicieron falta, en orden de importancia:
 6. **Las notas propias de la empresa se admiten** («Regulación sectorial» en
    Endesa, «Arrendamientos operativos» en Mercadona) si el número encaja en la
    secuencia y el título tiene al menos dos palabras. Una sola palabra
-   («Total», «Otros») es una fila de tabla.
+   («Total», «Otros») es una fila de tabla. Y ceden el número si después
+   aparece la canónica con el mismo: en Endesa 2023, «4. Una Administración
+   para el siglo XXI» (un apartado de la regulación sectorial) ocupaba el sitio
+   de «4. Aplicación de resultados».
+7. **Tres títulos seguidos sin texto entre ellos son un índice**, no notas. El
+   de Repsol numera «(1) ACTIVIDAD DE LA EMPRESA» y pone las páginas en otra
+   columna: sin puntos de relleno, lo único que lo delata es que no hay
+   contenido entre título y título. Sin esta regla el índice consumía la
+   secuencia y la memoria real no casaba.
+8. **La memoria se localiza por sus notas, no por su título.** Unas empresas la
+   titulan «Memoria», otras «Cuentas anuales del ejercicio…» y otras nada. Va
+   desde la nota 1 hasta que empieza la auditoría o el informe de gestión.
 
-Dos cosas que ayudarían y no están hechas: las memorias de Endesa traen un
-**índice** con nota, título y página, que valdría como segundo ancla; y el
-informe de gestión y el de auditoría tienen su propia estructura fija
-(«Opinión», «Fundamento de la opinión», «Evolución de los negocios»…) que se
-trocea con la misma técnica y otra lista canónica.
+El informe de auditoría se trocea igual, contra su propia lista canónica
+(«Opinión», «Fundamento de la opinión», «Cuestiones clave»…), y el de gestión
+por sus puntos numerados.
+
+**Resultado en la implementación** (`packages/documentos`, sobre los cinco
+depósitos cargados en la demo): Mercadona 2022 y 2023, 17 de 17; Endesa 2022 y
+2023, 24 de 24; Repsol 2022, 24 de 25 (el OCR no leyó el título de la nota 20,
+y su texto queda dentro de la 19).
 
 ### 8.4 Lo que cambia en las fases
 
@@ -560,6 +591,52 @@ trocea con la misma técnica y otra lista canónica.
 ### 8.5 Lo que sigue haciendo falta
 
 De la lista de §7 quedan el punto 3 (un Informe Comercial y uno de Riesgo) y el
-4 (volúmenes). Y una decisión: si el arranque se hace en la máquina Fedora del
-PoC (8 GB, donde ya corre el API) o en una EC2 aparte, porque el OCR por lotes
-compite por CPU con el agente.
+4 (volúmenes). Y de dónde sale qué cuentas ha comprado cada usuario, que es lo
+que falta para el control de derechos de verdad (§9).
+
+---
+
+## 9. La prueba de concepto, tal como está
+
+**Dónde corre.** La .33, donde vive el API, tiene 1,9 GB y ya usa swap: no cabe
+ni PostgreSQL ni el OCR (se midió: 541 MB libres). Así que la prueba se partió
+en dos:
+
+| Pieza | Dónde | Qué es |
+|---|---|---|
+| Ingesta | la máquina de quien carga | `packages/documentos`: MuPDF, Tesseract, troceado, embeddings e5 |
+| Almacén y búsqueda | la .33 | los pasajes en el Valkey que ya usa el API, un hash por empresa |
+| Herramienta | la .33 | `consultar_documentos`, con cita obligatoria |
+
+Es la opción B de §4 en pequeño: lo pesado fuera y lo ligero junto al agente.
+PostgreSQL con pgvector sigue siendo lo que toca cuando entre el fondo
+documental; el cambio está aislado en `datos/documentos/almacen.ts`.
+
+**Qué hay cargado.** Cinco depósitos: Mercadona 2022 y 2023, Endesa Energía
+2022 y 2023, y Repsol Petróleo 2022. En total, 1.024 pasajes.
+
+**Qué responde**, probado contra el agente real:
+
+- «¿Qué opinión dio el auditor sobre las cuentas de 2022 de Mercadona?» →
+  favorable y sin salvedades, citando el informe de auditoría 2022, apartado
+  «Opinión», página 22.
+- «¿Qué dice la memoria de Mercadona sobre sus arrendamientos?» → la nota 8 de
+  2023, con los compromisos por plazos y el gasto del ejercicio. Todas las
+  cifras de la respuesta se comprobaron contra el texto del documento.
+- De una empresa sin documentos cargados dice que no los hay, sin inventar.
+
+Dos cosas que se corrigieron por el camino y que conviene recordar:
+
+- **El modelo «arregla» cifras ilegibles.** Leyó «88D.502» como 880,5
+  millones. Acertó, pero adivinando. Ahora la ingesta corrige la D o la O por
+  un cero dentro de los importes, y la herramienta le dice que si una cifra no
+  se lee, lo diga en vez de reconstruirla.
+- **Pedía permiso para gastar créditos** antes de buscar en la memoria, por
+  contagio de las herramientas de datos de empresa. `consultar_documentos` no
+  gasta: el prompt y su descripción ya lo dicen.
+
+**Lo que no hace** (INSTALACION-PRUEBA §10.6): no comprueba compras —el
+derecho es un stub que solo exige sesión, aceptable porque el widget solo lo
+ven los usuarios de `UsuariosIA`—, no recibe PDF (se suben paquetes ya
+procesados) y no escala más allá de unas decenas de empresas sin pasar a
+PostgreSQL.
