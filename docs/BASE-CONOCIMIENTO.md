@@ -5,9 +5,10 @@ informes de auditoría, informes propios— en algo que Infonif.IA pueda consult
 para hacer análisis, sin que el modelo se invente nada y sin que nadie vea lo
 que no ha pagado.
 
-Es una propuesta de diseño, no un plan cerrado. Está escrita **sin haber visto
-los documentos**: al final hay una lista concreta de lo que necesito para
-ajustar la parte que más depende de ellos, que es el troceado.
+Es una propuesta de diseño, no un plan cerrado. Las secciones 1 a 7 se
+escribieron **sin haber visto los documentos**; la 8 recoge lo que cambió al
+analizar diecinueve depósitos reales, y manda sobre lo anterior donde se
+contradicen.
 
 ---
 
@@ -118,11 +119,11 @@ CONSULTA (en línea, un turno del agente)
 
 ### Los componentes, uno a uno
 
-**Detector de tipo.** Los PDF llegan de dos sitios muy distintos: `CUENTASRM`
-son depósitos recientes con capa de texto, y `Documentacion Escaneada Librados`
-son escaneos. Un escaneo no tiene texto que extraer: hay que reconocerlo. Se
-detecta al vuelo mirando si el PDF tiene texto, y solo los escaneados pasan por
-OCR. Es la decisión que más pesa en el coste (§5).
+**Detector de tipo.** Un escaneo no tiene texto que extraer: hay que
+reconocerlo. Se detecta mirando si hay capa de texto, y solo lo que no la tiene
+pasa por OCR. La decisión se toma **por página, no por documento**: los
+depósitos mezclan páginas nativas, páginas escaneadas y páginas con una capa de
+OCR ajena que conviene rehacer (§8.1).
 
 **Extracción y OCR.** Para los digitales, extracción directa: es rápida, exacta
 y gratis. Para los escaneados hay que decidir entre OCR propio (Tesseract, gratis
@@ -383,10 +384,11 @@ con sus metadatos; los vectores son derivados y se regeneran.
 
 Cada fase deja algo utilizable. Ninguna depende de tener todo lo demás.
 
-**Fase 1 — Un lote pequeño, a mano.** Cien documentos digitales de empresas
-conocidas. Extracción, troceado por notas, pgvector en una máquina de pruebas.
-Objetivo: **ver si el troceado por estructura funciona con SUS documentos**, y
-ajustarlo. Sin OCR, sin AWS, sin agente. Una semana.
+**Fase 1 — Un lote pequeño, a mano.** Cien depósitos de empresas conocidas.
+Extracción, OCR de lo escaneado, troceado por notas, pgvector en una máquina de
+pruebas. Objetivo: **ver si el troceado por estructura funciona con SUS
+documentos**, y ajustarlo. Sin AWS, sin agente. Una semana. (El troceado ya
+está probado sobre siete memorias, §8.3; lo que falta es el volumen.)
 
 **Fase 2 — La herramienta del agente.** `consultar_documentos` con derechos,
 filtro y citas. Se prueba con el lote de la fase 1 contra preguntas reales:
@@ -398,8 +400,8 @@ compartidas y procesa lo nuevo. Detector de tipo, Tesseract para escaneados,
 medición de calidad del OCR. Ahora sí se conoce el porcentaje de escaneados y
 su calidad, que es el dato que decide la fase 4.
 
-**Fase 4 — Textract, si hace falta.** Solo para los escaneados que Tesseract
-no resuelve. Con la cifra real de páginas ya se puede calcular el coste exacto.
+**Fase 4 — Textract, si hace falta.** Con las muestras vistas, no hace falta
+(§8.2). Queda como contingencia si aparece un lote de otra calidad.
 
 **Fase 5 — Histórico.** Procesar el fondo documental completo. Es lo que más
 tarda y lo que menos decisiones tiene: llegados aquí, es dejar correr el lote.
@@ -424,4 +426,140 @@ serlo, me harían falta:
    proporción aproximada son escaneados. Es lo que convierte la tabla de costes
    de §4 en una cifra.
 
-Con eso, la fase 1 se puede empezar directamente.
+Con eso, la fase 1 se puede empezar directamente. Los puntos 1 y 2 ya se han
+cubierto: ver §8.
+
+---
+
+## 8. Lo que enseñan los documentos reales
+
+Después de escribir lo anterior llegaron **19 depósitos de cuentas anuales**
+(2.063 páginas) de tres empresas: Repsol Petróleo, Mercadona y Endesa Energía,
+ejercicios 2016 a 2024. Esto es lo que cambian respecto al diseño de arriba.
+Lo que no aparece aquí, se mantiene.
+
+### 8.1 Casi nada es «digital» del todo
+
+La premisa de §3 —«`CUENTASRM` son depósitos con capa de texto, la carpeta de
+escaneados no»— es falsa, o al menos incompleta. Mirando página a página:
+
+| Tipo de depósito | Documentos | Qué tiene |
+|---|---|---|
+| Memoria con texto nativo | 5 | Memoria e informe de gestión extraíbles. **El informe de auditoría viene escaneado igualmente** (las primeras 6–7 páginas, con firma) |
+| Memoria escaneada + formularios digitales | 10 | El balance del Registro (formularios con códigos `11000`, `12000`…) es texto; la memoria, que es lo que importa, es imagen |
+| Escaneado entero | 4 | Todo imagen. Son los depósitos más antiguos (numeración `MRM` baja) |
+
+En total, **el 66 % de las páginas necesitan OCR**, y el informe de auditoría
+—la pieza con más valor por página: opinión, salvedades, continuidad— lo
+necesita **siempre**. Consecuencias:
+
+- **El OCR no es la «fase 4, si hace falta». Es la fase 1.** Sin él no hay ni
+  auditoría ni la mayoría de las memorias.
+- **El detector de tipo trabaja por página, no por documento.** Endesa 2020 es
+  un híbrido: 46 páginas de la memoria con texto nativo y 68 con una capa de
+  OCR incrustada por quien lo escaneó, mezcladas. Esa capa incrustada es peor
+  que la nuestra (`ReíribucsóndelaAltaDirección`, `*12.Deudores`) y sin
+  información de fuente: hay que detectarla (página con imagen y sin una sola
+  negrita) y **rehacer el OCR** en vez de fiarse de ella.
+- **Los formularios del Registro se saltan.** Sus cifras ya llegan por API
+  (`consultar_balance`) y su OCR es el peor de todos (33–58 % de palabras
+  reconocidas). Se identifican por la pareja de códigos de cinco cifras en la
+  misma línea.
+
+### 8.2 Tesseract llega, y no hace falta Textract por ahora
+
+Medido con Tesseract 5.5 (`spa`, modelo rápido) sobre la página renderizada a
+300 ppp con PyMuPDF:
+
+| | Mercadona | Endesa | Repsol |
+|---|---|---|---|
+| Palabras reconocidas en diccionario de dominio | 99 % | 99 % | 92 % |
+| Tiempo por página | 2,3 s | 2,4 s | 2,4 s |
+
+El 92 % de Repsol es por títulos subrayados, que el motor lee mal: es un
+problema de una empresa, no del OCR. Como control, el OCR de páginas que además
+tienen texto nativo reproduce ese texto casi al carácter, así que la métrica no
+engaña.
+
+Las páginas que salen mal se dejan clasificar por causa, y ninguna de las causas
+es «el OCR es malo»:
+
+| Causa | Qué se hace |
+|---|---|
+| Formulario del Registro | Se salta (8.1) |
+| Índice con puntos de relleno (`......`) | Se salta: no aporta texto |
+| Tabla apaisada, girada 90° | Se detecta y se gira. Pasa de 0–3 % a 92–100 % reconocido. Hay que **probar las cuatro orientaciones y quedarse con la mejor**, porque el giro no siempre es el mismo |
+| Jerga del informe de auditoría (`ISA`, `ICAC`, `NIA-ES`) | No es un fallo: son siglas que no están en el diccionario. Se añaden |
+
+Con esto, **Textract queda descartado para el arranque**. Se revisa si aparece
+un lote de escaneados de otra calidad (fotocopias de fotocopias, fax), que en
+estas tres empresas no hay.
+
+Dos detalles de implementación que costaron tiempo y conviene no repetir:
+`pypdf` extrae el texto nativo sin espacios entre palabras en estos PDF
+(`Deudorescomercialesyotrascuentasacobrar`); **PyMuPDF** los conserva y además
+da tamaño y negrita de cada tramo, que es lo que usa el troceado. Y el giro de
+página hay que hacerlo con `page.set_rotation()`, no transformando la matriz de
+renderizado, que no gira nada.
+
+### 8.3 El troceado por notas funciona: 148 de 149
+
+Es la duda que dejaba §7, y se ha resuelto con reglas, sin modelo. Sobre siete
+memorias (cuatro con texto nativo, el híbrido de Endesa 2020 y dos escaneadas
+pasadas por OCR), el detector encuentra **148 de las 149 notas**, con las siete
+secuencias completas menos una. El fallo que queda es una nota cuyo número el
+OCR leyó pegado a un trazo de la página (`413. Patrimonio neto`).
+
+Las reglas que hicieron falta, en orden de importancia:
+
+1. **Una lista canónica de títulos del PGC** («Actividad de la empresa», «Bases
+   de presentación», «Normas de registro y valoración», «Situación fiscal»,
+   «Hechos posteriores»…) contra la que se compara cada candidato, con
+   tolerancia a errores de OCR. Es el ancla: sin ella, cualquier lista numerada
+   parece una memoria.
+2. **La nota 1 es siempre «Actividad de la empresa»**, y de ella se aprende el
+   marcador de numeración del documento (`1.`, `1.-`, `1)`) que después se
+   exige a las demás. Elimina las sublistas: los apartados de la nota 5 (las
+   políticas contables) vienen numerados también, y sin esto se cuelan como
+   notas.
+3. **Secuencia estricta**, con dos excepciones controladas: un salto de
+   exactamente una nota si el título *empieza* por uno canónico (una nota que
+   no se ha leído), y un dígito mal leído en números de dos cifras (`45` por
+   `15`) si el título es canónico. Cualquier tolerancia más amplia renumera
+   notas de verdad: se probó y rompe la secuencia entera.
+4. **Señal tipográfica solo donde la hay.** En páginas con fuentes, un título
+   lleva negrita, cuerpo mayor o versales; en páginas de OCR no existe esa
+   señal y se confía en las reglas 1–3.
+5. **Normalizar lo que el OCR estropea en la numeración**: coma o punto y coma
+   por punto (`3, Regulación sectorial`), hasta dos signos de ruido delante del
+   número, y el número solo en una línea con el título en la siguiente —que se
+   unen solo si están en la misma página y la segunda empieza por letra, porque
+   si no un número de página se traga la línea de después.
+6. **Las notas propias de la empresa se admiten** («Regulación sectorial» en
+   Endesa, «Arrendamientos operativos» en Mercadona) si el número encaja en la
+   secuencia y el título tiene al menos dos palabras. Una sola palabra
+   («Total», «Otros») es una fila de tabla.
+
+Dos cosas que ayudarían y no están hechas: las memorias de Endesa traen un
+**índice** con nota, título y página, que valdría como segundo ancla; y el
+informe de gestión y el de auditoría tienen su propia estructura fija
+(«Opinión», «Fundamento de la opinión», «Evolución de los negocios»…) que se
+trocea con la misma técnica y otra lista canónica.
+
+### 8.4 Lo que cambia en las fases
+
+- **Fase 1** incluye OCR desde el primer día (Tesseract, `spa`, 300 ppp, giro
+  automático, métrica de calidad por página). «Sin OCR» dejaba fuera dos tercios
+  del material.
+- **Fase 4 (Textract)** deja de existir como fase. Queda como contingencia.
+- **Capacidad (§4b):** el coste de ingesta se calcula con 2,4 s por página y
+  dos tercios de las páginas por OCR. Un depósito de 110 páginas son unos tres
+  minutos de un núcleo; el lote histórico se dimensiona con eso y con el volumen
+  real, que sigue pendiente.
+
+### 8.5 Lo que sigue haciendo falta
+
+De la lista de §7 quedan el punto 3 (un Informe Comercial y uno de Riesgo) y el
+4 (volúmenes). Y una decisión: si el arranque se hace en la máquina Fedora del
+PoC (8 GB, donde ya corre el API) o en una EC2 aparte, porque el OCR por lotes
+compite por CPU con el agente.
