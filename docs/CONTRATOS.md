@@ -40,6 +40,16 @@ event: error
 data: { "codigo": "HERRAMIENTA_FALLO", "mensaje": "..." }
 ```
 
+Códigos de `error`:
+
+| Código                 | Cuándo                                                                                                   |
+| ---------------------- | -------------------------------------------------------------------------------------------------------- |
+| `MODELO_NO_DISPONIBLE` | La API de Anthropic rechazó la llamada: modelo retirado (404), clave, saldo, sobrecarga. Ver el log.     |
+| `HERRAMIENTA_FALLO`    | Cualquier otro fallo que termina el turno. Los fallos de una herramienta concreta no llegan aquí: vuelven al modelo como `{ error }`. |
+| `RED`                  | Lo emite el propio widget cuando se corta la conexión.                                                   |
+
+El modelo se elige con `ANTHROPIC_MODELO` en el `.env`.
+
 **El `id` de `status` es obligatorio.** El widget actualiza en sitio, no acumula
 renglones. Un `status` sin `id` previo crea un paso nuevo; con `id` existente,
 lo actualiza.

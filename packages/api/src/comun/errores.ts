@@ -14,6 +14,7 @@ export type CodigoError =
   | "VALIDACION"
   | "DERECHOS"
   | "HERRAMIENTA_FALLO"
+  | "MODELO"
   | "NO_ENCONTRADO"
   | "LIMITE_VUELTAS";
 
@@ -64,6 +65,24 @@ export class ErrorSql extends ErrorNia {
       mensajeParaElModelo: "No se han podido consultar los datos de la cuenta.",
       causa,
     });
+  }
+}
+
+/**
+ * La API del modelo rechazó o cortó la llamada: modelo retirado, clave inválida,
+ * sin saldo, sobrecarga… No es un fallo de herramienta y no se le devuelve al
+ * modelo (no hay modelo al que devolvérselo): termina el turno.
+ */
+export class ErrorModelo extends ErrorNia {
+  /** Código HTTP de la API, si lo hubo. 404 = modelo retirado o mal escrito. */
+  readonly estado: number | undefined;
+
+  constructor(mensaje: string, estado: number | undefined, causa?: unknown) {
+    super("MODELO", mensaje, {
+      mensajeParaElModelo: "El modelo de lenguaje no está disponible.",
+      causa,
+    });
+    this.estado = estado;
   }
 }
 

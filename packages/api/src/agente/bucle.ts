@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { exigir } from "../comun/config.js";
-import { describirError, esErrorNia } from "../comun/errores.js";
+import { config, exigir } from "../comun/config.js";
+import { describirError, ErrorModelo, esErrorNia } from "../comun/errores.js";
 import { registro } from "../comun/registro.js";
 import type { Derechos } from "../datos/derechos.js";
 import {
@@ -19,7 +19,9 @@ import type { ContextoPagina, ContextoTool, EventoSSE, Tarjeta } from "./tipos.j
  * canal `paraElModelo` / `paraLaUI`.
  */
 
-const MODELO = "claude-sonnet-4-5";
+// Sale del entorno (ANTHROPIC_MODELO): los modelos se retiran con fecha y un id
+// fijado en el código deja al agente respondiendo 404 hasta el próximo despliegue.
+const MODELO = config.ANTHROPIC_MODELO;
 const MAX_VUELTAS = 8;
 const MAX_TOKENS = 4096;
 
@@ -131,7 +133,7 @@ export async function ejecutarTurno(opciones: OpcionesTurno): Promise<ResultadoT
       if (delta.length > 0) emitir({ evento: "texto", datos: { delta } });
     });
 
-    const respuesta = await flujo.finalMessage();
+    const respuesta = await esperarRespuesta(flujo, senal);
 
     tokens.entrada += respuesta.usage.input_tokens;
     tokens.salida += respuesta.usage.output_tokens;
@@ -181,6 +183,30 @@ export async function ejecutarTurno(opciones: OpcionesTurno): Promise<ResultadoT
   }
 
   return { mensajes, tokens, stopReason, tarjetas, herramientas: usadas };
+}
+
+/**
+ * Espera el mensaje final y traduce los fallos de la API a `ErrorModelo`, para
+ * que la ruta los distinga de un fallo de herramienta y el log diga qué pasó
+ * (modelo retirado, clave, saldo, sobrecarga) en vez de un genérico.
+ *
+ * Un corte por la señal se deja pasar tal cual: no es un fallo del modelo, es
+ * que el usuario se fue.
+ */
+async function esperarRespuesta(
+  flujo: ReturnType<Anthropic["messages"]["stream"]>,
+  senal: AbortSignal,
+): Promise<Anthropic.Message> {
+  try {
+    return await flujo.finalMessage();
+  } catch (error) {
+    if (senal.aborted || !(error instanceof Anthropic.APIError)) throw error;
+    throw new ErrorModelo(
+      `La API de Anthropic rechazó la llamada con el modelo ${MODELO}: ${error.message}`,
+      error.status,
+      error,
+    );
+  }
 }
 
 function indiceDelBloque(

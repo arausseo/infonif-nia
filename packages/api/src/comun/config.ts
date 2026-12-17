@@ -83,6 +83,15 @@ const EsquemaEntorno = z.object({
 
   // Opcionales en Fase 0: se exigen en la fase que los estrena.
   ANTHROPIC_API_KEY: z.string().optional(),
+  /**
+   * Modelo que usa el bucle del agente.
+   *
+   * Configurable porque Anthropic retira modelos con fecha: cuando eso pasa, la
+   * API responde 404 a todos los turnos. Con la variable, el cambio es tocar el
+   * `.env` y reiniciar, sin desplegar código. Ver la tabla de retiradas en
+   * https://platform.claude.com/docs/en/about-claude/model-deprecations
+   */
+  ANTHROPIC_MODELO: z.string().min(1).default("claude-sonnet-5-5"),
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
   LANGFUSE_BASE_URL: z.string().optional(),

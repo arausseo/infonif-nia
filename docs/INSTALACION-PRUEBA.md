@@ -311,6 +311,9 @@ Lo que hay que rellenar para la prueba de concepto:
 
 ```ini
 ANTHROPIC_API_KEY=sk-ant-...
+# Opcional: por defecto claude-sonnet-5-5. Si un día todos los turnos dan
+# MODELO_NO_DISPONIBLE, el log dirá si se retiró: se cambia aquí y se reinicia.
+ANTHROPIC_MODELO=claude-sonnet-5-5
 INFONIF_API_KEY=...
 REDIS_URL=redis://localhost:6379
 

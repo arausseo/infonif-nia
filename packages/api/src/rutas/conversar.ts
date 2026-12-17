@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { FastifyInstance, RawServerDefault } from "fastify";
 import { z } from "zod";
-import { describirError } from "../comun/errores.js";
+import { describirError, esErrorNia } from "../comun/errores.js";
 import { registro } from "../comun/registro.js";
 
 /**
@@ -119,10 +119,15 @@ export function registrarConversar(app: Servidor): void {
       });
     } catch (error) {
       registro.error({ err: describirError(error), turnoId }, "el turno falló");
+      // Al usuario, el mismo texto en ambos casos: no le sirve saber cuál falló.
+      // El código sí distingue, para el widget y para quien lea el tráfico: un
+      // MODELO_NO_DISPONIBLE no es un fallo de herramienta y no se arregla
+      // reintentando si el modelo está retirado.
+      const delModelo = esErrorNia(error) && error.codigo === "MODELO";
       emitir({
         evento: "error",
         datos: {
-          codigo: "HERRAMIENTA_FALLO",
+          codigo: delModelo ? "MODELO_NO_DISPONIBLE" : "HERRAMIENTA_FALLO",
           mensaje: "No he podido completar la respuesta. Inténtalo otra vez.",
         },
       });
