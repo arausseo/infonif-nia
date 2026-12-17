@@ -153,7 +153,7 @@ Si Infonif.IA ya está corriendo y solo hay que subir una versión nueva, esto e
 **No hace falta tocar Redis, ni Node, ni el nginx, ni el ASP.**
 
 ```bash
-sudo systemctl stop nia
+sudo systemctl stop nia-api
 
 # El código nuevo, por donde venga (ver 2.1 si no hay git)
 cd /opt/nia/app
@@ -163,8 +163,8 @@ sudo pnpm install --frozen-lockfile
 sudo pnpm build
 sudo chown -R nia:nia /opt/nia
 
-sudo systemctl start nia
-sudo systemctl status nia --no-pager
+sudo systemctl start nia-api
+sudo systemctl status nia-api --no-pager
 ```
 
 **`pnpm build` NO regenera los embeddings** si el corpus no ha cambiado: los
